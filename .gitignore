@@ -1,0 +1,40 @@
+# Environnement Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Données locales de l'école : jamais versionnées (élèves, paiements, reçus, logo, sauvegardes)
+data/*
+receipts/*
+exports/*
+backups/*
+logs/*
+!receipts/.gitkeep
+!exports/.gitkeep
+!backups/.gitkeep
+!logs/.gitkeep
+!data/.gitkeep
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+demo/
+
+# Exécutable et archives de livraison (à publier dans « Releases »)
+build/
+dist/
+*.zip
+
+# Clone vide créé dans le projet
+/Application-de-gestion-d-une-cole-/
+
+# IDE / OS
+.vscode/
+.idea/
+.claude/settings.local.json
+Thumbs.db
+Desktop.ini

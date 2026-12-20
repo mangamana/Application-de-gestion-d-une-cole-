@@ -1,0 +1,26 @@
+# SYSGEST-SCOL — dépendances (Python 3.12+)
+
+# Interface graphique
+PySide6>=6.7,<6.11
+
+# Base de données / ORM
+SQLAlchemy>=2.0.30,<2.1
+
+# Génération PDF
+reportlab>=4.2,<5
+
+# Images (photos des élèves)
+Pillow>=10.3,<13
+
+# Excel / CSV
+openpyxl>=3.1,<4
+pandas>=2.2,<3
+
+# Sécurité des mots de passe
+bcrypt>=4.1,<6
+
+# Packaging Windows
+pyinstaller>=6.8,<7
+
+# Tests
+pytest>=8.2,<9
