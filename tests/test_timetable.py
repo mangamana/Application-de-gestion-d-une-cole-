@@ -68,7 +68,7 @@ def test_create_and_list_slots(services, admin, school):
     assert [s.subject_name for s in services.timetable.list_slots(school["year"].id, class_id=school["a"].id)] == [
         "Mathématiques", "Français"]
     assert [s.class_name for s in services.timetable.list_slots(school["year"].id, teacher_id=school["x"].id)] == [
-        "6ème A"]
+        "6ème A", "6ème A"]
     assert services.timetable.weekly_hours(school["year"].id, school["a"].id) == {"Mathématiques": 2, "Français": 2}
     assert services.timetable.rooms(school["year"].id) == ["Salle 2"]
     assert services.timetable.default_teacher(school["year"].id, school["a"].id, school["math"].id) == school["x"].id
@@ -77,7 +77,7 @@ def test_create_and_list_slots(services, admin, school):
 def test_class_conflict(services, admin, school):
     add(services, admin, school, "a", "math", "x", 1, "08:00", "10:00")
     with pytest.raises(BusinessRuleError, match="classe 6ème A a déjà Mathématiques le lundi de 08:00 à 10:00"):
-        add(services, admin, school, "a", "fr", "y", 1, "09:00", "11:00")
+        add(services, admin, school, "a", "fr", None, 1, "09:00", "11:00")
 
 
 def test_teacher_conflict(services, admin, school):
@@ -120,8 +120,8 @@ def test_timetable_permissions(services, admin, school):
 
 def test_exports(services, admin, school):
     add(services, admin, school, "a", "math", "x", 1, "08:00", "10:00", "Salle 2")
-    add(services, admin, school, "a", "fr", "y", 1, "10:00", "11:00")
-    add(services, admin, school, "a", "fr", "y", 6, "08:00", "09:00")  # samedi
+    add(services, admin, school, "a", "fr", None, 1, "10:00", "11:00")
+    add(services, admin, school, "a", "fr", None, 6, "08:00", "09:00")  # samedi
     slots = services.timetable.list_slots(school["year"].id, class_id=school["a"].id)
     pdf = services.exports.export_timetable(admin, slots, "Emploi du temps — classe 6ème A", "2026-2027", "6ème A")
     assert re.fullmatch(r"edt_6eme_A_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.pdf", pdf.name)
@@ -136,7 +136,7 @@ def test_page_grid_and_dialog(qapp, services, admin, school, messages):
     from app.views.timetable_window import SlotDialog, TimetablePage
 
     add(services, admin, school, "a", "math", "x", 1, "08:00", "10:00", "Salle 2")
-    add(services, admin, school, "a", "fr", "y", 2, "09:00", "10:00")
+    add(services, admin, school, "a", "fr", None, 2, "09:00", "10:00")
     page = TimetablePage(services, admin)
     page.refresh()
     assert page.grid.columnCount() == 5 and page.grid.rowCount() == 2  # 08-09, 09-10
@@ -144,7 +144,7 @@ def test_page_grid_and_dialog(qapp, services, admin, school, messages):
     assert "3 h par semaine" in page.hours.text()
 
     dialog = SlotDialog(services, admin, school["year"].id, class_id=school["a"].id)
-    assert dialog.teacher.currentData() == school["x"].id  # enseignant attribué proposé
+    assert dialog.teacher.text() == "AGBEKO Komla"  # enseignant de la classe
     dialog.save()  # lundi 08:00-10:00 : conflit avec les maths
     assert dialog.result() != QDialog.DialogCode.Accepted
     assert any("Conflit" in m[1] for m in messages)

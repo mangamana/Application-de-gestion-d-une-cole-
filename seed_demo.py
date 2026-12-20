@@ -28,6 +28,7 @@ from app.services.container import build_services
 from app.services.payment_service import PaymentInput
 from app.services.permissions import CurrentUser
 from app.services.student_service import StudentData
+from app.services.teacher_service import TeacherData
 from app.utils.logger import setup_logging
 from app.utils.security import hash_password
 
@@ -112,6 +113,12 @@ def main() -> int:
         services.tuition.set_fee(admin, klass.id, previous.id, fee - 5_000, "Scolarité annuelle")
         classes.append((klass, fee))
         by_level[klass.level] = (klass, fee)
+        # Un seul enseignant par classe : il a toutes les matières.
+        teacher = services.teachers.create(admin, TeacherData(
+            services.teachers.suggest_matricule(), rng.choice(LAST_NAMES), rng.choice(BOY_NAMES + GIRL_NAMES),
+            phone=phone(rng)))
+        services.school.move_teacher(admin, teacher.id, None, klass.id)
+        services.subjects.assign_all_subjects(admin, current.id, klass.id)
     levels = list(FEES)
     years_count = len(services.school.list_years())
 
@@ -160,6 +167,15 @@ def main() -> int:
                 f"TX{rng.randint(100000, 999999)}" if method in ("TMoney", "Flooz", "Virement") else None,
                 signature_png(rng), signature_png(rng)))
             payments += 1
+
+    # Une composition sur 10 par matière au premier trimestre.
+    term = services.grades.list_terms(current.id)[0]
+    for klass, _fee in classes:
+        for assignment in services.subjects.list_assignments(current.id, klass.id):
+            lines = services.grades.grade_sheet(assignment.id, term.id)
+            services.grades.save_evaluation(admin, assignment.id, term.id, "composition", "Composition n° 1",
+                                            term.start_date, 10,
+                                            {line.enrollment_id: rng.randint(6, 20) / 2 for line in lines})
 
     # Un paiement annulé, pour illustrer la traçabilité.
     last_payment = services.payments.list_payments(year_id=current.id, limit=1)[0]

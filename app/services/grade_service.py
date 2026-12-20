@@ -46,6 +46,7 @@ from app.models import (
     Term,
 )
 from app.services.audit_service import log_action
+from app.services.class_teacher import is_open_year
 from app.services.permissions import (
     PERM_GRADES_EDIT,
     PERM_GRADES_VIEW,
@@ -423,6 +424,11 @@ class GradeService:
             subjects = [SubjectColumn(a.id, a.subject.name, a.coefficient, a.teacher.full_name if a.teacher else None)
                         for a in assignments]
             coefficients = {a.id: a.coefficient for a in assignments}
+            # Année passée : l'enseignant de l'époque, pas celui qui a la classe aujourd'hui.
+            head = klass.head_teacher.full_name if klass.head_teacher else None
+            former = {a.teacher.full_name for a in assignments if a.teacher}
+            if len(former) == 1 and not is_open_year(session, year):
+                head = former.pop()
 
             grades = session.execute(
                 select(Grade.enrollment_id, Grade.class_subject_id, Grade.score, Grade.max_score)
@@ -472,7 +478,6 @@ class GradeService:
                 for eid, rank in rank_values({s.enrollment_id: s.subject_averages.get(csid) for s in students}).items():
                     next(s for s in students if s.enrollment_id == eid).subject_ranks[csid] = rank
             students.sort(key=lambda s: (s.rank is None, s.rank or 0, s.student_name.lower()))
-            head = klass.head_teacher.full_name if klass.head_teacher else None
             return ClassResults(year.id, year.label, klass.id, klass.name, term.id, term.number, term.label,
                                 term.is_closed, head, subjects, students, stats)
 

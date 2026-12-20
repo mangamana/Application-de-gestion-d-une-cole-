@@ -76,6 +76,9 @@ class ClassDialog(QDialog):
         for teacher in services.teachers.list_teachers():
             self.head_teacher.addItem(teacher.full_name, teacher.id)
         if klass:
+            if klass.head_teacher_id and self.head_teacher.findData(klass.head_teacher_id) < 0:
+                current = services.teachers.get(klass.head_teacher_id)  # désactivé : ne pas le perdre
+                self.head_teacher.addItem(f"{current.full_name} (désactivé)", current.id)
             select_combo_value(self.head_teacher, klass.head_teacher_id)
         form = QFormLayout()
         form.addRow("Niveau * :", self.level)
@@ -84,7 +87,8 @@ class ClassDialog(QDialog):
         form.addRow("", muted("Facultatif : A, B… si le niveau a plusieurs classes."))
         form.addRow("Nom * :", self.name)
         form.addRow("Capacité :", self.capacity)
-        form.addRow("Enseignant titulaire :", self.head_teacher)
+        form.addRow("Enseignant :", self.head_teacher)
+        form.addRow("", muted("Un seul par classe : il a toutes les matières."))
         if klass:
             form.addRow("", self.active)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
@@ -136,7 +140,7 @@ class ClassStudentsDialog(QDialog):
         top = QHBoxLayout()
         top.addWidget(QLabel("Année :"))
         top.addWidget(self.year_combo)
-        top.addWidget(muted(f"Enseignant titulaire : {head or '—'}"), 1)
+        top.addWidget(muted(f"Enseignant : {head or '—'}"), 1)
         if user.can(PERM_EXPORT):
             top.addWidget(export_button(self, self.export, "Exporter la liste", "l'export de la classe"))
         top.addWidget(make_button("Fermer", slot=self.accept))
@@ -169,7 +173,7 @@ class ClassesTab(QWidget):
         self._user = user
         self._classes: dict[int, SchoolClass] = {}
         self.table = DataTable((Col("Classe"), Col("Niveau"), Col("Section"), Col("Capacité", INT),
-                                Col("Enseignant titulaire"), Col("Active", BOOL, stretch=True)))
+                                Col("Enseignant"), Col("Active", BOOL, stretch=True)))
         self.table.row_activated.connect(lambda _id: self.edit())
         buttons = QHBoxLayout()
         buttons.addWidget(make_button("Nouvelle classe", "primary", "plus", self.create))

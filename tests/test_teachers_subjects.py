@@ -143,11 +143,12 @@ def test_set_assignment_creates_then_updates(services, admin, setup, subjects, t
     year, c4 = setup["year"].id, setup["c4"].id
     first = services.subjects.set_assignment(admin, year, c4, subjects["math"].id, teacher.id, 4, 5)
     second = services.subjects.set_assignment(admin, year, c4, subjects["math"].id, None, "3,5")
-    assert first.id == second.id and second.coefficient == 3.5 and second.teacher_id is None
+    assert first.id == second.id and second.coefficient == 3.5
+    assert second.teacher_id == teacher.id  # l'enseignant de la classe a toutes les matières
     services.subjects.set_assignment(admin, year, c4, subjects["fr"].id, teacher.id, 3)
     rows = services.subjects.list_assignments(year, c4)
     assert [(r.subject_name, r.coefficient) for r in rows] == [("Français", 3.0), ("Mathématiques", 3.5)]
-    assert [r.class_name for r in services.teachers.assignments(teacher.id)] == ["4e A"]
+    assert [r.class_name for r in services.teachers.assignments(teacher.id)] == ["4e A", "4e A"]
     assert services.teachers.get(teacher.id).classes == "4e A"
 
 
@@ -181,7 +182,7 @@ def test_remove_and_copy_assignments(services, admin, setup, subjects, teacher):
     assert services.subjects.copy_assignments(admin, year, next_year.id) == 0  # rien d'écrasé
     copied = services.subjects.list_assignments(next_year.id, c4)
     assert {(r.subject_name, r.coefficient, r.teacher_id) for r in copied} == {
-        ("Mathématiques", 4.0, teacher.id), ("Français", 3.0, None)}
+        ("Mathématiques", 4.0, teacher.id), ("Français", 3.0, teacher.id)}
     services.subjects.remove_assignment(admin, math.id)
     assert [r.subject_name for r in services.subjects.list_assignments(year, c4)] == ["Français"]
     with pytest.raises(ValidationError):
@@ -241,14 +242,14 @@ def test_pages_build_and_teacher_flow(qapp, services, admin, setup, subjects, te
     teachers_page = window.pages["teachers"]
     assert teachers_page.table.row_count() == 1
     dialog = teachers_window.TeacherDetailsDialog(services, admin, teacher.id)
-    assert dialog.fields["subjects"].text() == "Mathématiques"
+    assert dialog.fields["classes"].text() == "—"
 
     form = teachers_window.TeacherDialog(services, admin)
     form.last_name.setText("Nouveau")
     form.first_name.setText("Prof")
-    form.subjects.item(0).setCheckState(form.subjects.item(0).checkState().Checked)
+    subjects_window.select_combo_value(form.klass, setup["c4"].id)
     form.save()
-    assert form.saved_id and services.teachers.get(form.saved_id).subjects
+    assert form.saved_id and services.teachers.get(form.saved_id).classes == "4e A"
 
     tab = window.pages["subjects"].assignments_tab
     tab.refresh()

@@ -97,7 +97,10 @@ class ReportCardService:
                 stats = results.subject_stats[subject.class_subject_id]
                 rank = s.subject_ranks.get(subject.class_subject_id)
                 lines.append(CardSubjectLine(
-                    subject=subject.subject_name, teacher=subject.teacher_name, coefficient=subject.coefficient,
+                    subject=subject.subject_name,
+                    # Déjà écrit en tête du bulletin : répété seulement s'il est différent.
+                    teacher=None if subject.teacher_name == results.head_teacher else subject.teacher_name,
+                    coefficient=subject.coefficient,
                     average=average, points=round(average * subject.coefficient, 2) if average is not None else None,
                     class_average=stats[0], minimum=stats[1], maximum=stats[2],
                     rank=(f"{rank[0]}{'er' if rank[0] == 1 else 'e'}" if rank else "—"),

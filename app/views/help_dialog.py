@@ -15,7 +15,8 @@ SECTIONS: tuple[tuple[str, str], ...] = (
 <li><b>Paramètres</b> : nom, adresse, téléphone et logo de l'établissement (ils figurent sur les reçus et les bulletins).</li>
 <li><b>Classes &amp; années</b> : vérifier l'année scolaire active et créer les classes.</li>
 <li><b>Frais de scolarité</b> : indiquer le prix annuel de chaque classe.</li>
-<li><b>Enseignants</b> puis <b>Matières &amp; coefficients</b> : pour chaque classe, les matières, leur coefficient et leur enseignant.</li>
+<li><b>Enseignants</b> : une fiche par enseignant, avec sa classe (un seul enseignant par classe).</li>
+<li><b>Matières &amp; coefficients</b> : pour chaque classe, « Ajouter toutes les matières », puis les coefficients.</li>
 <li><b>Élèves</b> : les ajouter un par un ou les importer depuis Excel (menu Import / Export).</li>
 <li><b>Utilisateurs</b> : créer un compte pour chaque membre du personnel (un enseignant est relié à sa fiche).</li>
 </ol>
@@ -61,7 +62,7 @@ puis tapez les notes. Laissez la case vide pour un élève absent.</li>
 </ol>
 <p>Les moyennes se calculent seules : moyenne de la matière = moyenne des notes ramenées sur 10 ;
 moyenne générale = somme (moyenne × coefficient) ÷ somme des coefficients.</p>
-<p>Un enseignant ne voit que ses propres matières.</p>"""),
+<p>Un enseignant ne voit que sa classe, avec toutes les matières.</p>"""),
     ("Éditer les bulletins", """
 <h2>Éditer les bulletins</h2>
 <ol>

@@ -220,7 +220,7 @@ class TeacherService:
             reasons.append(f"il figure dans {slots} créneau(x) d'emploi du temps")
         head = session.scalar(select(func.count(SchoolClass.id)).where(SchoolClass.head_teacher_id == teacher_id))
         if head:
-            reasons.append(f"il est enseignant titulaire de {head} classe(s)")
+            reasons.append(f"il est l'enseignant de {head} classe(s)")
         return reasons
 
     @staticmethod
@@ -248,19 +248,26 @@ class TeacherService:
 
     @staticmethod
     def _classes_by_teacher(session: Session) -> dict[int, list[str]]:
-        """Classes enseignées pendant l'année active."""
+        """Classes dont il est l'enseignant, ou enseignées pendant l'année active."""
+        result: dict[int, list[str]] = {}
+        for teacher_id, name in session.execute(
+                select(SchoolClass.head_teacher_id, SchoolClass.name)
+                .where(SchoolClass.head_teacher_id.is_not(None), SchoolClass.is_active.is_(True))
+                .order_by(SchoolClass.name)):
+            result.setdefault(teacher_id, []).append(name)
         year_id = session.scalar(select(SchoolYear.id).where(SchoolYear.is_active.is_(True)))
         if not year_id:
-            return {}
+            return result
         rows = session.execute(
             select(ClassSubject.teacher_id, SchoolClass.name).distinct()
             .join(SchoolClass, SchoolClass.id == ClassSubject.class_id)
             .where(ClassSubject.school_year_id == year_id, ClassSubject.teacher_id.is_not(None))
             .order_by(SchoolClass.name)
         )
-        result: dict[int, list[str]] = {}
         for teacher_id, name in rows:
-            result.setdefault(teacher_id, []).append(name)
+            names = result.setdefault(teacher_id, [])
+            if name not in names:
+                names.append(name)
         return result
 
     @staticmethod

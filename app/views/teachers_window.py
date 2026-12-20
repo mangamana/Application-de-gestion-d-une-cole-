@@ -1,8 +1,7 @@
-"""Enseignants : liste, recherche, fiche (matières, classes, historique), ajout, modification, suppression."""
+"""Enseignants : liste, recherche, fiche (classe, historique), ajout, modification, suppression."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -14,8 +13,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -42,7 +39,7 @@ from app.widgets.search_bar import SearchBar
 
 TEACHER_COLUMNS = (
     ("Matricule", "text"), ("Nom", "text"), ("Prénom", "text"), ("Sexe", "text"), ("Téléphone", "text"),
-    ("E-mail", "text"), ("Adresse", "text"), ("Matières", "text"), ("Classes (année active)", "text"),
+    ("E-mail", "text"), ("Adresse", "text"), ("Classe", "text"),
     ("Statut", "text"),
 )
 
@@ -67,14 +64,16 @@ class TeacherDialog(QDialog):
         self.phone = QLineEdit()
         self.email = QLineEdit()
         self.address = QLineEdit()
-        self.subjects = QListWidget()
-        self.subjects.setMinimumHeight(180)
-        for subject in services.subjects.list_subjects(include_inactive=False):
-            item = QListWidgetItem(subject.name)
-            item.setData(Qt.ItemDataRole.UserRole, subject.id)
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(Qt.CheckState.Unchecked)
-            self.subjects.addItem(item)
+        self._heads = services.school.head_teachers()
+        self._subject_ids: tuple[int, ...] = ()
+        self._initial_class: int | None = None
+        self.klass = QComboBox()
+        self.klass.addItem("— Aucune —", None)
+        for c in services.school.list_classes(include_inactive=False):
+            self.klass.addItem(c.name, c.id)
+            if teacher_id and c.head_teacher_id == teacher_id and self._initial_class is None:
+                self._initial_class = c.id
+        select_combo_value(self.klass, self._initial_class)
 
         identity = QGroupBox("Identité et coordonnées")
         form = QFormLayout(identity)
@@ -85,21 +84,16 @@ class TeacherDialog(QDialog):
         form.addRow("Téléphone :", self.phone)
         form.addRow("E-mail :", self.email)
         form.addRow("Adresse :", self.address)
-        subjects_box = QGroupBox("Matières enseignées")
-        sl = QVBoxLayout(subjects_box)
-        sl.addWidget(self.subjects)
-        sl.addWidget(muted("Les classes se définissent dans « Matières & coefficients »."))
+        form.addRow("Classe :", self.klass)
+        form.addRow("", muted("Un seul enseignant par classe : il a toutes les matières."))
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Save).setText("Enregistrer")
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Annuler")
         buttons.accepted.connect(self.save)
         buttons.rejected.connect(self.reject)
-        row = QHBoxLayout()
-        row.addWidget(identity, 3)
-        row.addWidget(subjects_box, 2)
         layout = QVBoxLayout(self)
-        layout.addLayout(row)
+        layout.addWidget(identity)
         layout.addWidget(muted("* champs obligatoires"))
         layout.addWidget(buttons)
 
@@ -112,31 +106,32 @@ class TeacherDialog(QDialog):
             self.phone.setText(t.phone or "")
             self.email.setText(t.email or "")
             self.address.setText(t.address or "")
-            for i in range(self.subjects.count()):
-                item = self.subjects.item(i)
-                if item.data(Qt.ItemDataRole.UserRole) in t.subject_ids:
-                    item.setCheckState(Qt.CheckState.Checked)
+            self._subject_ids = t.subject_ids
         else:
             self.matricule.setText(services.teachers.suggest_matricule())
-
-    def checked_subjects(self) -> tuple[int, ...]:
-        return tuple(self.subjects.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.subjects.count())
-                     if self.subjects.item(i).checkState() == Qt.CheckState.Checked)
 
     def data(self) -> TeacherData:
         return TeacherData(
             matricule=self.matricule.text(), last_name=self.last_name.text(), first_name=self.first_name.text(),
             gender=combo_value(self.gender), phone=self.phone.text(), email=self.email.text(),
-            address=self.address.text(), subject_ids=self.checked_subjects(),
+            address=self.address.text(), subject_ids=self._subject_ids,
         )
 
     def save(self) -> None:
+        target = combo_value(self.klass)
+        moved = target != self._initial_class
+        if moved and target in self._heads and not confirm(
+                self, "Classe déjà pourvue", f"La classe {self.klass.currentText()} a déjà un enseignant : "
+                f"{self._heads[target]}.\nLe remplacer ?"):
+            return
         with ui_guard(self, "l'enregistrement de l'enseignant") as guard:
             if self._teacher_id:
                 row = self._services.teachers.update(self._user, self._teacher_id, self.data())
             else:
                 row = self._services.teachers.create(self._user, self.data())
-            self.saved_id = row.id
+            self.saved_id = self._teacher_id = row.id  # nouvel essai : modifier, pas recréer
+            if moved:
+                self._services.school.move_teacher(self._user, row.id, self._initial_class, target)
         if guard.ok:
             self.accept()
 
@@ -157,7 +152,7 @@ class TeacherDetailsDialog(QDialog):
         box = QGroupBox("Informations")
         grid = QGridLayout(box)
         for i, (key, label) in enumerate((("phone", "Téléphone"), ("email", "E-mail"), ("address", "Adresse"),
-                                          ("gender", "Sexe"), ("subjects", "Matières"), ("classes", "Classes"))):
+                                          ("gender", "Sexe"), ("classes", "Classe"))):
             self.fields[key] = QLabel("—")
             self.fields[key].setWordWrap(True)
             grid.addWidget(muted(label), i // 2, (i % 2) * 2)
@@ -204,7 +199,7 @@ class TeacherDetailsDialog(QDialog):
             self.title.setText(t.full_name)
             self.subtitle.setText(f"Matricule {t.matricule}" + ("" if t.is_active else "  ·  DÉSACTIVÉ"))
             for key, value in (("phone", t.phone), ("email", t.email), ("address", t.address),
-                               ("gender", t.gender_label), ("subjects", t.subjects), ("classes", t.classes)):
+                               ("gender", t.gender_label), ("classes", t.classes)):
                 self.fields[key].setText(value or "—")
             rows = self._services.teachers.assignments(self._teacher_id)
             self.assignments.set_rows([[a.year_label, a.class_name, a.subject_name,
@@ -221,14 +216,14 @@ class TeacherDetailsDialog(QDialog):
 
 class TeachersPage(QWidget):
     COLUMNS = (Col("Matricule"), Col("Nom"), Col("Prénom"), Col("Téléphone"), Col("E-mail"),
-               Col("Matières", stretch=True), Col("Classes (année active)"), Col("Actif", BOOL))
+               Col("Classe", stretch=True), Col("Actif", BOOL))
 
     def __init__(self, services: Services, user: CurrentUser, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._services = services
         self._user = user
         self._rows = {}
-        self.search = SearchBar("Rechercher par nom, matricule, téléphone, e-mail ou matière…")
+        self.search = SearchBar("Rechercher par nom, matricule, téléphone ou e-mail…")
         self.search.search_changed.connect(lambda _q: self.refresh())
         self.show_inactive = QCheckBox("Afficher les enseignants désactivés")
         self.show_inactive.toggled.connect(lambda _c: self.refresh())
@@ -260,8 +255,8 @@ class TeachersPage(QWidget):
         with ui_guard(self, "le chargement des enseignants"):
             rows = self._services.teachers.list_teachers(self.search.query(), self.show_inactive.isChecked())
             self._rows = {r.id: r for r in rows}
-            self.table.set_rows([[r.matricule, r.last_name.upper(), r.first_name, r.phone, r.email, r.subjects,
-                                  r.classes, r.is_active] for r in rows], [r.id for r in rows])
+            self.table.set_rows([[r.matricule, r.last_name.upper(), r.first_name, r.phone, r.email, r.classes,
+                                  r.is_active] for r in rows], [r.id for r in rows])
             self.count.setText(f"{len(rows)} enseignant(s)")
 
     def _selected(self) -> int | None:
@@ -319,6 +314,6 @@ class TeachersPage(QWidget):
     def export(self, fmt: str):
         rows = [self._rows[i] for i in self.table.row_ids()]
         data = [[r.matricule, r.last_name.upper(), r.first_name, r.gender_label, r.phone, r.email, r.address,
-                 r.subjects, r.classes, "Actif" if r.is_active else "Désactivé"] for r in rows]
+                 r.classes, "Actif" if r.is_active else "Désactivé"] for r in rows]
         return self._services.exports.export_table(self._user, "enseignants", "Liste des enseignants",
                                                    TEACHER_COLUMNS, data, fmt, landscape=True)

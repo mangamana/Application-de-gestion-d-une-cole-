@@ -37,7 +37,7 @@ rapports, les imports/exports Excel, les utilisateurs, le journal d'audit et les
 | **Élèves** | Ajout, modification, photo d'identité, adresse du parent, **détection des doublons** (même nom et prénom, même inversés, et date de naissance compatible : confirmation demandée), désactivation/réactivation, suppression définitive des élèves sans historique (administrateur), recherche en temps réel, filtres par année et par classe, **export de la liste affichée** (Excel / CSV / PDF), matricule proposé automatiquement |
 | **Fiche élève** | Photo, informations personnelles, inscription, situation financière (dû / payé / reste / statut), historique des paiements, reçus, **parcours scolaire** année par année avec les soldes, **historique des modifications** (journal d'audit de l'élève), **fiche PDF** à imprimer ou enregistrer (dans `exports/fiches_eleves/`) |
 | **Inscriptions** | Inscription annuelle (un élève n'est jamais recréé d'une année à l'autre), refus des doubles inscriptions, capacité des classes, changement de classe/statut, **réinscription groupée** pour la rentrée |
-| **Classes & années** | CP1, CP2, CE1, CE2, CM1, CM2 par défaut ; **ajout libre d'autres classes** (CP1 B, Grande section, 6ème…), niveau, section, capacité, enseignant titulaire ; bouton **Passer au primaire** pour une base créée avec les classes de lycée ; années scolaires (une seule active) |
+| **Classes & années** | CP1, CP2, CE1, CE2, CM1, CM2 par défaut ; **ajout libre d'autres classes** (CP1 B, Grande section, 6ème…), niveau, section, capacité, enseignant ; bouton **Passer au primaire** pour une base créée avec les classes de lycée ; années scolaires (une seule active) |
 | **Frais de scolarité** | Prix annuel de chaque classe par année, même prix pour toutes les classes sans prix (ou pour tout un niveau) en un clic, copie depuis une autre année, enregistrement groupé |
 | **Paiements** | Recherche d'élève, solde en direct, contrôle « montant ≤ reste à payer », modes de paiement configurables, date, référence, **signatures à la souris / au stylet / tactile**, confirmation, annulation par l'administrateur avec motif obligatoire |
 | **Reçus** | Numéro unique `REC-2026-000001`, PDF A4 (logo, en-tête de l'école, élève, montants, montant en lettres, signatures, agent), aperçu intégré, **Télécharger / Ouvrir / Imprimer** (impression Windows native), régénération |
@@ -46,7 +46,7 @@ rapports, les imports/exports Excel, les utilisateurs, le journal d'audit et les
 | **Import / Export** | Import Excel/CSV avec validation, détection des doublons et prévisualisation ; exports élèves, paiements, impayés, historique en Excel / CSV / PDF |
 | **Utilisateurs** | Création, modification du rôle, désactivation, réinitialisation du mot de passe ; protection du dernier administrateur |
 | **Sauvegardes & journal** | Sauvegarde à chaud (dans `backups/` ou le dossier de son choix : clé USB…), date de la dernière sauvegarde et rappel après 7 jours, logo inclus dans la sauvegarde, restauration avec copie de sécurité automatique, journal d'audit filtrable (connexions, paiements, annulations, imports, exports…) |
-| **Enseignants** | Fiche (matricule, coordonnées, matières enseignées), classes (via les attributions), historique, emploi du temps, désactivation, suppression contrôlée, export |
+| **Enseignants** | **Un seul enseignant par classe, pour toutes les matières** ; fiche (matricule, coordonnées, classe), historique, emploi du temps, désactivation, suppression contrôlée, export |
 | **Matières & coefficients** | Matières ; attributions par classe et par année (enseignant, coefficient, heures/semaine) ; copie depuis l'année précédente |
 | **Notes & bulletins** | Évaluations (interrogation, devoir, composition, sur 10 par défaut, autre barème possible), moyennes **sur 10** par matière, moyenne générale pondérée, rang (ex æquo), statistiques de classe, appréciations par matière et générales, décisions, clôture des trimestres, **bulletins PDF** archivés (`exports/bulletins/`), récapitulatif exportable ; un enseignant ne saisit que ses matières |
 | **Emplois du temps** | Grille par classe ou par enseignant, contrôle des conflits (classe, enseignant, salle), volume horaire, export PDF / Excel / CSV |
@@ -109,8 +109,10 @@ Au premier lancement, la base `data\school.db` est **créée automatiquement**, 
 2. **Classes & années** : vérifier les années et les classes créées (ajouter ou désactiver si besoin).
 3. **Frais de scolarité** : choisir l'année, saisir le prix de chaque classe (ou « Même prix pour
    toutes » → *Appliquer aux classes sans prix*), puis **ENREGISTRER LES FRAIS**. Obligatoire avant tout paiement.
-4. **Utilisateurs** : créer les comptes des caissiers et du directeur.
-5. **Import / Export → Importer des élèves**, ou saisie dans **Élèves**.
+4. **Enseignants** : créer la fiche de chacun et choisir sa classe. Dans **Matières & coefficients**, cliquer sur
+   *Ajouter toutes les matières* pour chaque classe.
+5. **Utilisateurs** : créer les comptes des caissiers et du directeur.
+6. **Import / Export → Importer des élèves**, ou saisie dans **Élèves**.
 
 ---
 

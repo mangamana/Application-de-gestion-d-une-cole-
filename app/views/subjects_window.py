@@ -90,8 +90,8 @@ class AssignmentDialog(QDialog):
         self.subject = QComboBox()
         for s in services.subjects.list_subjects(include_inactive=False):
             self.subject.addItem(s.name, s.id)
-        self.teacher = QComboBox()
-        self.subject.currentIndexChanged.connect(lambda _i: self._fill_teachers())
+        self.teacher = QLabel(services.school.head_teachers().get(class_id)
+                              or "Aucun : choisissez-le dans « Classes & années »")
         self.coefficient = QDoubleSpinBox()
         self.coefficient.setRange(0.5, 20)
         self.coefficient.setSingleStep(0.5)
@@ -107,31 +107,15 @@ class AssignmentDialog(QDialog):
         form.addRow("Heures / semaine :", self.hours)
         layout = QVBoxLayout(self)
         layout.addLayout(form)
-        layout.addWidget(muted("Les enseignants de la matière sont proposés en premier."))
         layout.addWidget(_buttons(self))
-        self._fill_teachers()
         if assignment_id:
             a = services.subjects.get_assignment(assignment_id)
             select_combo_value(self.subject, a.subject_id)
             self.subject.setEnabled(False)
-            self._fill_teachers()
-            select_combo_value(self.teacher, a.teacher_id)
+            if a.teacher_name:
+                self.teacher.setText(a.teacher_name)
             self.coefficient.setValue(a.coefficient)
             self.hours.setValue(a.hours_per_week or 0)
-
-    def _fill_teachers(self) -> None:
-        current = combo_value(self.teacher)
-        subject_id = combo_value(self.subject)
-        teachers = self._services.teachers.list_teachers()
-        teachers.sort(key=lambda t: (subject_id not in t.subject_ids, t.last_name.lower(), t.first_name.lower()))
-        self.teacher.blockSignals(True)
-        self.teacher.clear()
-        self.teacher.addItem("— Aucun pour le moment —", None)
-        for t in teachers:
-            mark = "" if subject_id in t.subject_ids else "  (autre matière)"
-            self.teacher.addItem(f"{t.full_name}{mark}", t.id)
-        select_combo_value(self.teacher, current)
-        self.teacher.blockSignals(False)
 
     def save(self) -> None:
         if combo_value(self.subject) is None:
@@ -139,7 +123,7 @@ class AssignmentDialog(QDialog):
             return
         with ui_guard(self, "l'enregistrement de l'attribution") as guard:
             self._services.subjects.set_assignment(
-                self._user, self._year_id, self._class_id, combo_value(self.subject), combo_value(self.teacher),
+                self._user, self._year_id, self._class_id, combo_value(self.subject), None,
                 self.coefficient.value(), self.hours.value() or None,
             )
         if guard.ok:
@@ -204,16 +188,20 @@ class AssignmentsTab(QWidget):
                                 Col("Heures / semaine", INT)))
         self.table.row_activated.connect(lambda _id: self.edit())
         self.total = muted()
+        self.class_teacher = muted()
         top = QHBoxLayout()
         top.addWidget(QLabel("Année :"))
         top.addWidget(self.year_combo)
         top.addWidget(QLabel("Classe :"))
         top.addWidget(self.class_combo, 1)
+        top.addWidget(self.class_teacher)
         actions = QHBoxLayout()
         actions.addWidget(make_button("Ajouter une matière", "primary", "plus", self.create))
+        actions.addWidget(make_button("Ajouter toutes les matières", icon_name="list", slot=self.add_all,
+                                      tooltip="Ajoute à la classe les matières actives qu'elle n'a pas encore."))
         actions.addWidget(make_button("Modifier", icon_name="edit", slot=self.edit))
         actions.addWidget(make_button("Retirer", "danger", "trash", self.remove))
-        actions.addWidget(make_button("Copier depuis l'année précédente", icon_name="refresh", slot=self.copy))
+        actions.addWidget(make_button("Copier l'année précédente", icon_name="refresh", slot=self.copy))
         actions.addStretch(1)
         if user.can(PERM_EXPORT):
             actions.addWidget(export_button(self, self.export, context="l'export des attributions"))
@@ -232,6 +220,8 @@ class AssignmentsTab(QWidget):
             rows = self._services.subjects.list_assignments(year_id, class_id) if year_id and class_id else []
             self.table.set_rows([[a.subject_name, a.teacher_name or "—", format_coefficient(a.coefficient),
                                   a.hours_per_week] for a in rows], [a.id for a in rows])
+            head = self._services.school.head_teachers().get(class_id)
+            self.class_teacher.setText(f"Enseignant de la classe : {head or 'aucun'}")
             total = sum(a.coefficient for a in rows)
             self.total.setText(f"{len(rows)} matière(s) — total des coefficients : {format_coefficient(total)}")
 
@@ -246,6 +236,17 @@ class AssignmentsTab(QWidget):
         context = self._context()
         if context and AssignmentDialog(self._services, self._user, *context, parent=self).exec() == QDialog.DialogCode.Accepted:
             self.refresh()
+
+    def add_all(self) -> None:
+        context = self._context()
+        if context is None:
+            return
+        with ui_guard(self, "l'ajout des matières") as guard:
+            added = self._services.subjects.assign_all_subjects(self._user, *context)
+        if guard.ok:
+            self.refresh()
+            info(self, "Matières", f"{added} matière(s) ajoutée(s) avec le coefficient 1." if added
+                 else "Cette classe a déjà toutes les matières.")
 
     def edit(self) -> None:
         context = self._context()
@@ -309,7 +310,7 @@ class SubjectsPage(QWidget):
         self.tabs.currentChanged.connect(lambda _i: self.refresh())
         layout = page_layout(self)
         layout.addLayout(page_header("Matières & coefficients",
-                                     "Matières enseignées dans chaque classe, avec leur coefficient et leur enseignant."))
+                                     "Matières enseignées dans chaque classe, avec leur coefficient. L'enseignant est celui de la classe."))
         layout.addWidget(self.tabs, 1)
 
     def refresh(self) -> None:

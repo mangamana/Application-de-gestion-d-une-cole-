@@ -40,6 +40,11 @@ def test_setup_checklist_follows_configuration(services, admin, setup):
     services.subjects.set_assignment(admin, setup["year"].id, setup["c4"].id, math.id, teacher.id, 4)
     state = steps(services)
     assert state["school"] and state["teachers"] and state["subjects"]
+    assert not state["class_teachers"]  # une autre classe n'a pas encore d'enseignant
+    for klass in services.school.list_classes():
+        if klass.head_teacher_id is None:
+            services.school.move_teacher(admin, teacher.id, None, klass.id)
+    assert steps(services)["class_teachers"]
 
 
 def test_dashboard_checklist_opens_the_right_page(qapp, services, admin, setup, no_dialogs):
@@ -47,7 +52,7 @@ def test_dashboard_checklist_opens_the_right_page(qapp, services, admin, setup, 
 
     window = MainWindow(services, admin, start_key="dashboard")
     checklist = window.pages["dashboard"].checklist
-    assert not checklist.isHidden() and "étape(s) sur 9" in checklist.title()
+    assert not checklist.isHidden() and "étape(s) sur 10" in checklist.title()
     window.pages["dashboard"].navigate_requested.emit("teachers")
     assert window.current_key == "teachers"
     window.close()

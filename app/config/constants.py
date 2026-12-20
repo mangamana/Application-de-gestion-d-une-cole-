@@ -9,7 +9,7 @@ from __future__ import annotations
 
 APP_NAME = "SYSGEST-SCOL"
 APP_FULL_NAME = "Système de gestion de la scolarité"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 
 # ---------------------------------------------------------------------------
 # Rôles utilisateurs

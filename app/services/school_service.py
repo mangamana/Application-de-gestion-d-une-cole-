@@ -38,6 +38,7 @@ from app.models import (
 )
 from app.models.term import default_terms
 from app.services.audit_service import log_action
+from app.services.class_teacher import set_class_teacher
 from app.services.permissions import PERM_SCHOOL_SETUP, CurrentUser, require_permission
 from app.utils.validators import optional_text, parse_date, require_text, validate_school_year_label
 
@@ -182,10 +183,10 @@ class SchoolService:
                 series=optional_text(series, "Section", 20),
                 capacity=_validate_capacity(capacity),
                 is_active=True,
-                head_teacher_id=self._check_teacher(session, head_teacher_id),
             )
             session.add(klass)
             session.flush()
+            set_class_teacher(session, klass, self._check_teacher(session, head_teacher_id))
             log_action(session, actor, AUDIT_CLASS_CREATE, f"Classe {clean_name}.", "class", klass.id)
             return klass
 
@@ -208,9 +209,26 @@ class SchoolService:
             klass.capacity = _validate_capacity(capacity)
             klass.is_active = is_active
             if head_teacher_id is not ...:
-                klass.head_teacher_id = self._check_teacher(session, head_teacher_id)
+                self._change_teacher(session, klass, head_teacher_id)
             log_action(session, actor, AUDIT_CLASS_UPDATE, f"Classe {clean_name}.", "class", klass.id)
             return klass
+
+    def move_teacher(self, actor: CurrentUser, teacher_id: int, from_class_id: int | None,
+                     to_class_id: int | None) -> None:
+        """Change la classe d'un enseignant (il remplace l'enseignant éventuel de la nouvelle classe)."""
+        require_permission(actor, PERM_SCHOOL_SETUP)
+        with self._db.session_scope() as session:
+            for class_id, new_teacher in ((from_class_id, None), (to_class_id, teacher_id)):
+                if not class_id:
+                    continue
+                klass = session.get(SchoolClass, class_id)
+                if klass is None:
+                    raise NotFoundError("Classe introuvable.")
+                self._change_teacher(session, klass, new_teacher)
+                session.flush()
+                name = session.get(Teacher, new_teacher).full_name if new_teacher else "aucun"
+                log_action(session, actor, AUDIT_CLASS_UPDATE, f"Classe {klass.name} : enseignant {name}.", "class",
+                           klass.id)
 
     def class_deletion_blockers(self, class_id: int) -> list[str]:
         with self._db.session_scope() as session:
@@ -248,6 +266,11 @@ class SchoolService:
                 reasons.append(f"{count} {label}")
         return reasons
 
+    @classmethod
+    def _change_teacher(cls, session: Session, klass: SchoolClass, teacher_id: object) -> None:
+        if (teacher_id or None) != klass.head_teacher_id:
+            set_class_teacher(session, klass, cls._check_teacher(session, teacher_id))
+
     @staticmethod
     def _check_teacher(session: Session, teacher_id: object) -> int | None:
         if not teacher_id:
@@ -255,6 +278,8 @@ class SchoolService:
         teacher = session.get(Teacher, int(teacher_id))
         if teacher is None:
             raise NotFoundError("Enseignant introuvable.")
+        if not teacher.is_active:
+            raise BusinessRuleError(f"{teacher.full_name} est désactivé.")
         return teacher.id
 
     @staticmethod

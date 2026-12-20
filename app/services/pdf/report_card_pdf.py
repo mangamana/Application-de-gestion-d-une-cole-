@@ -154,7 +154,7 @@ def _card_story(card: ReportCardData, width: float, st: dict[str, ParagraphStyle
         pair("Élève", card.student_name) + pair("Classe", card.class_name),
         pair("Matricule", card.matricule) + pair("Effectif", card.class_size),
         pair("Né(e) le", format_date(card.birth_date) if card.birth_date else "—")
-        + pair("Enseignant titulaire", card.head_teacher or "—"),
+        + pair("Enseignant", card.head_teacher or "—"),
     ], colWidths=[24 * mm, width / 2 - 24 * mm, 36 * mm, width / 2 - 36 * mm])
     identity.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, -1), 0.6, BORDER), ("BACKGROUND", (0, 0), (-1, -1), LIGHT),
@@ -163,7 +163,7 @@ def _card_story(card: ReportCardData, width: float, st: dict[str, ParagraphStyle
     ]))
     story += [identity, Spacer(1, 3 * mm)]
 
-    headers = ["Matière / Enseignant", "Coef.", f"Moy. /{GRADE_SCALE}", "Moy. × coef.", "Moy. classe", "Min", "Max",
+    headers = ["Matière", "Coef.", f"Moy. /{GRADE_SCALE}", "Moy. × coef.", "Moy. classe", "Min", "Max",
                "Rang", "Appréciation"]
     body = [[Paragraph(h, st["head"]) for h in headers]]
     for line in card.lines:
@@ -216,7 +216,7 @@ def _card_story(card: ReportCardData, width: float, st: dict[str, ParagraphStyle
                                  ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 4),
                                  ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
     signatures = Table([[Paragraph(t, st["label"]) for t in
-                         ("L'Enseignant titulaire", "Le Chef d'établissement", "Le Parent / Tuteur")],
+                         ("L'Enseignant", "Le Chef d'établissement", "Le Parent / Tuteur")],
                         ["", "", ""]], colWidths=[width / 3] * 3, rowHeights=[None, 18 * mm])
     signatures.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.6, BORDER), ("INNERGRID", (0, 0), (-1, -1), 0.3, BORDER),
                                     ("ALIGN", (0, 0), (-1, 0), "CENTER")]))

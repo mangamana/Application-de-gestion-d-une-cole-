@@ -108,10 +108,11 @@ class SlotDialog(QDialog):
         fill_class_combo(self.klass, services.school.list_classes(include_inactive=False), include_all=False,
                          select_id=slot.class_id if slot else class_id)
         self.subject = QComboBox()
-        self.teacher = QComboBox()
-        self.teacher.addItem("— Aucun —", None)
-        for t in services.teachers.list_teachers():
-            self.teacher.addItem(t.full_name, t.id)
+        self.teacher = QLabel()  # toujours celui de la classe
+        if class_id is None and teacher_id:
+            class_id = next((c.id for c in services.school.list_classes(include_inactive=False)
+                             if c.head_teacher_id == teacher_id), None)
+            select_combo_value(self.klass, class_id)
         self.day = QComboBox()
         for number, label in WEEKDAYS.items():
             self.day.addItem(label, number)
@@ -123,17 +124,13 @@ class SlotDialog(QDialog):
         self.room.setCompleter(QCompleter(services.timetable.rooms(year_id)))
         self.room.setPlaceholderText("ex. Salle 2")
         self.klass.currentIndexChanged.connect(lambda _i: self._fill_subjects())
-        self.subject.currentIndexChanged.connect(lambda _i: self._default_teacher())
         self._fill_subjects()
         if slot:
             select_combo_value(self.subject, slot.subject_id)
-            select_combo_value(self.teacher, slot.teacher_id)
             select_combo_value(self.day, slot.weekday)
             self.start.setTime(QTime(slot.start_time.hour, slot.start_time.minute))
             self.end.setTime(QTime(slot.end_time.hour, slot.end_time.minute))
             self.room.setText(slot.room or "")
-        elif teacher_id:
-            select_combo_value(self.teacher, teacher_id)
         form = QFormLayout()
         form.addRow("Classe * :", self.klass)
         form.addRow("Matière * :", self.subject)
@@ -164,14 +161,13 @@ class SlotDialog(QDialog):
             self.subject.addItem(name, subject_id)
         select_combo_value(self.subject, current)
         self.subject.blockSignals(False)
-        self._default_teacher()
+        self._show_teacher()
 
-    def _default_teacher(self) -> None:
-        class_id, subject_id = combo_value(self.klass), combo_value(self.subject)
-        if class_id and subject_id and self._slot is None:
-            teacher_id = self._services.timetable.default_teacher(self._year_id, class_id, subject_id)
-            if teacher_id:
-                select_combo_value(self.teacher, teacher_id)
+    def _show_teacher(self) -> None:
+        name = self._services.school.head_teachers().get(combo_value(self.klass))
+        if self._slot and self._slot.teacher_name and self._slot.class_id == combo_value(self.klass):
+            name = self._slot.teacher_name
+        self.teacher.setText(name or "Aucun : choisissez-le dans « Classes & années »")
 
     def save(self) -> None:
         if combo_value(self.klass) is None or combo_value(self.subject) is None:
@@ -181,7 +177,7 @@ class SlotDialog(QDialog):
         with ui_guard(self, "l'enregistrement du cours") as guard:
             self._services.timetable.save_slot(
                 self._user, self._year_id, combo_value(self.klass), combo_value(self.subject),
-                combo_value(self.teacher), combo_value(self.day), time(start.hour(), start.minute()),
+                None, combo_value(self.day), time(start.hour(), start.minute()),
                 time(end.hour(), end.minute()), self.room.text(), self._slot.id if self._slot else None)
         if guard.ok:
             self.accept()

@@ -38,6 +38,8 @@ class SetupService:
             assignments = count(select(func.count(ClassSubject.id)).where(
                 ClassSubject.school_year_id == year_id)) if year_id else 0
             teachers = count(select(func.count(Teacher.id)))
+            without_teacher = count(select(func.count(SchoolClass.id)).where(
+                SchoolClass.is_active.is_(True), SchoolClass.head_teacher_id.is_(None)))
             enrolled = count(select(func.count(Enrollment.id)).where(
                 Enrollment.school_year_id == year_id)) if year_id else 0
             users = count(select(func.count(User.id)))
@@ -48,13 +50,16 @@ class SetupService:
             SetupStep("year", "Activer l'année scolaire", "Une seule année active à la fois.", year_id is not None,
                       "school"),
             SetupStep("classes", "Vérifier les classes", "CP1 à CM2, et les autres classes de l'école, avec leur "
-                      "capacité et leur enseignant titulaire.", classes > 0, "school"),
+                      "capacité.", classes > 0, "school"),
             SetupStep("fees", "Fixer les frais de scolarité", "Prix annuel de chaque classe pour l'année active.",
                       fees > 0, "fees"),
-            SetupStep("teachers", "Enregistrer les enseignants", "Fiche de chaque enseignant et matières enseignées.",
+            SetupStep("teachers", "Enregistrer les enseignants", "Une fiche par enseignant, avec sa classe.",
                       teachers > 0, "teachers"),
+            SetupStep("class_teachers", "Donner un enseignant à chaque classe",
+                      "Un seul enseignant par classe : il a toutes les matières.",
+                      classes > 0 and without_teacher == 0, "school"),
             SetupStep("subjects", "Attribuer matières et coefficients",
-                      "Pour chaque classe : matières, coefficients et enseignants (nécessaire aux notes).",
+                      "Pour chaque classe : « Ajouter toutes les matières », puis les coefficients (nécessaire aux notes).",
                       assignments > 0, "subjects"),
             SetupStep("students", "Inscrire les élèves", "Un par un ou par import Excel / CSV.", enrolled > 0,
                       "students"),

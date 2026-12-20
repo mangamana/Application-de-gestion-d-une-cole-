@@ -160,16 +160,19 @@ def test_closed_term_is_frozen(services, admin, klass):
 
 
 # ----------------------------------------------------------------- enseignants
-def test_teacher_can_only_grade_own_subjects(services, admin, klass):
+def test_teacher_can_only_grade_own_class(services, admin, klass):
     services.users.create_user(admin, "prof", "Prof", ROLE_TEACHER, "motdepasse1", teacher_id=klass["teacher"].id)
     prof = services.auth.authenticate("prof", "motdepasse1")
     assert prof.teacher_id == klass["teacher"].id
     t1, e = klass["terms"][0], klass["e"]
     save(services, prof, klass["math"], t1, "Devoir 1", {e["E1"]: 15})
+    other = services.school.create_class(admin, "6ème B", "6ème")
+    foreign = services.subjects.set_assignment(admin, klass["year"].id, other.id, klass["fr"].subject_id, None, 2)
+    save(services, prof, klass["fr"], t1, "Lecture", {e["E1"]: 12})  # toutes les matières de sa classe
     with pytest.raises(PermissionDeniedError, match="vos propres"):
-        save(services, prof, klass["fr"], t1, "Dictée", {e["E1"]: 15})
+        save(services, prof, foreign, t1, "Dictée", {e["E1"]: 15})
     choices = services.grades.assignment_choices(prof, klass["year"].id, klass["klass"].id, editable_only=True)
-    assert [c.subject_name for c in choices] == ["Mathématiques"]
+    assert [c.subject_name for c in choices] == ["Français", "Mathématiques"]
     assert services.grades.visible_class_ids(prof, klass["year"].id) == {klass["klass"].id}
     assert services.grades.visible_class_ids(admin, klass["year"].id) is None
     with pytest.raises(PermissionDeniedError):

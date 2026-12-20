@@ -19,6 +19,7 @@ from app.database.database import Database
 from app.exceptions import BusinessRuleError, NotFoundError, ValidationError
 from app.models import ClassSubject, SchoolClass, SchoolYear, Subject, Teacher, TimetableSlot
 from app.services.audit_service import log_action
+from app.services.class_teacher import is_open_year, resolve_teacher
 from app.services.permissions import PERM_TIMETABLE_EDIT, CurrentUser, require_permission
 from app.utils.validators import optional_text
 
@@ -111,8 +112,11 @@ class TimetableService:
             return sorted({r for r in session.scalars(stmt) if r}, key=str.lower)
 
     def default_teacher(self, year_id: int, class_id: int, subject_id: int) -> int | None:
-        """Enseignant attribué à la matière dans la classe (s'il y en a un)."""
+        """Enseignant de la classe ; pour une année passée, celui qui avait la matière."""
         with self._db.session_scope() as session:
+            klass, year = session.get(SchoolClass, class_id), session.get(SchoolYear, year_id)
+            if klass is not None and klass.head_teacher_id and year is not None and is_open_year(session, year):
+                return klass.head_teacher_id
             return session.scalar(select(ClassSubject.teacher_id).where(
                 ClassSubject.school_year_id == year_id, ClassSubject.class_id == class_id,
                 ClassSubject.subject_id == subject_id))
@@ -143,11 +147,14 @@ class TimetableService:
             teacher = session.get(Teacher, teacher_id) if teacher_id else None
             if teacher_id and teacher is None:
                 raise NotFoundError("Enseignant introuvable.")
+            slot = self._get(session, slot_id) if slot_id else TimetableSlot()
+            same_class = slot.class_id == class_id
+            teacher_id = resolve_teacher(session, klass, year, teacher_id, slot.teacher_id if same_class else None)
+            teacher = session.get(Teacher, teacher_id) if teacher_id else None
             conflicts = self._conflicts(session, year_id, weekday, start_time, end_time, class_id, teacher_id,
                                         clean_room, slot_id)
             if conflicts:
                 raise BusinessRuleError("Conflit d'emploi du temps :\n• " + "\n• ".join(conflicts))
-            slot = self._get(session, slot_id) if slot_id else TimetableSlot()
             slot.school_year_id, slot.class_id, slot.subject_id, slot.teacher_id = year_id, class_id, subject_id, teacher_id
             slot.weekday, slot.start_time, slot.end_time, slot.room = weekday, start_time, end_time, clean_room
             if slot_id is None:

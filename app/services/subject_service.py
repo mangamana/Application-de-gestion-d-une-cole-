@@ -19,6 +19,7 @@ from app.database.database import Database
 from app.exceptions import BusinessRuleError, NotFoundError, ValidationError
 from app.models import ClassSubject, Grade, SchoolClass, SchoolYear, Subject, Teacher, TimetableSlot
 from app.services.audit_service import log_action
+from app.services.class_teacher import is_open_year, resolve_teacher
 from app.services.permissions import PERM_SCHOOL_SETUP, CurrentUser, require_permission
 from app.services.teacher_service import AssignmentRow, assignment_row
 from app.utils.validators import require_text
@@ -129,7 +130,10 @@ class SubjectService:
         self, actor: CurrentUser, year_id: int, class_id: int, subject_id: int,
         teacher_id: int | None, coefficient: object, hours_per_week: int | None = None,
     ) -> AssignmentRow:
-        """Crée ou met à jour l'attribution (une seule par classe, matière et année)."""
+        """Crée ou met à jour l'attribution (une seule par classe, matière et année).
+
+        L'enseignant est celui de la classe ; si elle n'en a pas, ``teacher_id`` le devient.
+        """
         require_permission(actor, PERM_SCHOOL_SETUP)
         coef = parse_coefficient(coefficient)
         if hours_per_week is not None and not 0 < int(hours_per_week) <= 40:
@@ -151,7 +155,8 @@ class SubjectService:
             if assignment is None:
                 assignment = ClassSubject(school_year_id=year_id, class_id=class_id, subject_id=subject_id)
                 session.add(assignment)
-            assignment.teacher_id = teacher_id
+            assignment.teacher_id = resolve_teacher(session, klass, year, teacher_id, assignment.teacher_id)
+            teacher = session.get(Teacher, assignment.teacher_id) if assignment.teacher_id else None
             assignment.coefficient = coef
             assignment.hours_per_week = int(hours_per_week) if hours_per_week else None
             session.flush()
@@ -163,6 +168,26 @@ class SubjectService:
             )
             session.refresh(assignment)
             return assignment_row(assignment)
+
+    def assign_all_subjects(self, actor: CurrentUser, year_id: int, class_id: int) -> int:
+        """Ajoute à la classe toutes les matières actives qu'elle n'a pas encore (coefficient 1)."""
+        require_permission(actor, PERM_SCHOOL_SETUP)
+        with self._db.session_scope() as session:
+            year, klass = session.get(SchoolYear, year_id), session.get(SchoolClass, class_id)
+            if year is None or klass is None:
+                raise NotFoundError("Année ou classe introuvable.")
+            present = set(session.scalars(select(ClassSubject.subject_id).where(
+                ClassSubject.school_year_id == year_id, ClassSubject.class_id == class_id)))
+            missing = [s for s in session.scalars(select(Subject).where(Subject.is_active.is_(True)))
+                       if s.id not in present]
+            teacher_id = resolve_teacher(session, klass, year, None)
+            for subject in missing:
+                session.add(ClassSubject(school_year_id=year_id, class_id=class_id, subject_id=subject.id,
+                                         teacher_id=teacher_id, coefficient=1))
+            if missing:
+                log_action(session, actor, AUDIT_ASSIGNMENT_UPDATE,
+                           f"{klass.name} {year.label} : {len(missing)} matière(s) ajoutée(s).", "class", class_id)
+            return len(missing)
 
     def remove_assignment(self, actor: CurrentUser, assignment_id: int) -> None:
         require_permission(actor, PERM_SCHOOL_SETUP)
@@ -187,15 +212,18 @@ class SubjectService:
             existing = set(session.execute(select(ClassSubject.class_id, ClassSubject.subject_id)
                                            .where(ClassSubject.school_year_id == to_year_id)).all())
             created = 0
+            target = session.get(SchoolYear, to_year_id)
+            current = target is not None and is_open_year(session, target)
             for a in session.scalars(select(ClassSubject).where(ClassSubject.school_year_id == from_year_id)):
                 if (a.class_id, a.subject_id) in existing:
                     continue
                 teacher_id = a.teacher_id if a.teacher is not None and a.teacher.is_active else None
+                if current and a.school_class.head_teacher_id:
+                    teacher_id = a.school_class.head_teacher_id
                 session.add(ClassSubject(school_year_id=to_year_id, class_id=a.class_id, subject_id=a.subject_id,
                                          teacher_id=teacher_id, coefficient=a.coefficient,
                                          hours_per_week=a.hours_per_week))
                 created += 1
-            target = session.get(SchoolYear, to_year_id)
             log_action(session, actor, AUDIT_ASSIGNMENT_UPDATE,
                        f"{created} attribution(s) recopiée(s) vers {target.label if target else to_year_id}.")
             return created

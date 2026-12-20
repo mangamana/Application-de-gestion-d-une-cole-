@@ -3,6 +3,20 @@
 Chaque version livrée aux testeurs ou aux établissements est notée ici : date, contenu,
 vérifications faites avant la livraison. Le numéro figure en bas du menu latéral.
 
+## 1.3.0 — 20/12/2026
+
+Un seul enseignant par classe, comme au cours primaire :
+
+- L'enseignant se choisit une fois, sur la classe ou sur sa fiche ; il a toutes les matières, les notes et
+  l'emploi du temps de la classe. Un deuxième enseignant est refusé.
+- Changer l'enseignant met à jour l'année en cours ; les années passées gardent celui de l'époque.
+- **Ajouter toutes les matières** (Matières & coefficients) : remplit une classe en un clic.
+- Bulletin : l'enseignant est écrit une seule fois, en tête.
+- Mise en route : nouvelle étape « Donner un enseignant à chaque classe ».
+
+Vérifications : 399 tests automatiques réussis, dont une année scolaire complète (6 classes, 6 enseignants) ;
+auto-contrôle de l'exécutable réussi.
+
 ## 1.2.0 — 20/12/2026
 
 Notes et bulletins sur 10 :
